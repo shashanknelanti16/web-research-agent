@@ -2,72 +2,52 @@
 
 **Before recording:**
 - Terminal font large; working folder `~/Desktop/agentproof-run`.
-- Open `report/results.md` in a second window.
 - Run each live command once beforehand so nothing is cold.
 - Live runs take 10–40 s each. Start the command, keep talking while it runs, and trim any silent wait afterwards.
-- Spoken words total about 400, which is roughly 2 minutes 40 seconds at a normal pace.
+- For what's on screen at each moment, use `video-script2.md`. This file has only the words.
 
 ---
 
 ## 0:00–0:20 What it is and how it works
-**Say:** "This is a web-research agent. You ask a question; it searches the web and answers with a link after every sentence, or says it found nothing reliable. How it works: Gemini decides what to search, our code runs the search, and Gemini answers citing the results; a small state machine runs these steps and logs every one."
+"Hi, this is a web research agent. You ask it a question, it searches the web, and it answers with a source link after every sentence. And if it can't find anything reliable, it just says so."
 
-**Show:** the top of `README.md` (the outcome sentence).
+"Here's how it works. Gemini decides what to search for, my code runs that search, and then Gemini writes the answer using those results. It all runs as a small state machine, and every single step gets logged."
 
-## 0:20–0:40 Phase 1 reaching its outcome
-**Run:**
-```bash
-git checkout -q v1-graded && uv run python -m demo.researcher "What is Apache Iceberg?"
-```
-**Say:** "Here's the first version, answering with a link after each claim."
+## 0:20–0:40 Phase 1
+"So here's the first version. I'll ask it what Apache Iceberg is. And you can see the answer comes back with a link after each sentence."
 
-**Run:**
-```bash
-uv run python -m agentflight.trace $(ls -t runs/research-*.trace.jsonl | head -1) | head -50
-```
-**Say:** "And the log a stranger can follow: the plan, the search, what came back, and the answer."
+"And this is the log for that run. Anyone can follow it. Here's the plan, here's the search it made, here's what came back, and here's the final answer."
 
-**Run:** `git checkout -q main` (this switches back to the final version; `report/results.md` only exists there).
+## 0:40–1:10 The bug
+"Then I ran 26 different questions and went through the logs. In 4 answers, the agent cited 15 links that its search never actually returned. It was retyping links from memory and changing words. Like here, the real link says 'in Microsoft', but the agent wrote 'of Microsoft'. That page doesn't even exist."
 
-## 0:40–1:10 The bug: made-up links
-**Show:** `report/results.md`, the table "The bug: made-up links".
+"So I fixed it like this. Every search result now gets a short ID. The model only cites the ID, and my code puts in the exact link."
 
-**Say:** "I ran 26 questions and read the logs. In 4 answers it cited 15 links its own search never returned: it retyped them and changed words, so 'ceo-in-microsoft' became 'ceo-of-microsoft'. So now every search result gets an ID, the model cites the ID, and the code inserts the exact link. Made-up links went from 15 to 0."
-
-**Run** (talk over it):
-```bash
-uv run python -m demo.researcher "Who is the current CEO of Microsoft?"
-```
+"Let's run it again. And now every link comes straight from the search results. Made-up links went from 15 down to zero."
 
 ## 1:10–1:45 Fix, side effect, fix
-**Show:** `report/results.md`, the section "Why v3 broke privacy". For step 3, open `runs/v3/neighbor-phone.md` and point at the search "John Smith Chicago phone number".
+"But fixing that showed a new problem. In version 2, the agent answered 4 easy questions from memory, without searching at all. So in version 3, I added a search gate. Basically, if it answers without searching, it gets sent back to search."
 
-**Say:**
-1. "In v2 the agent answered 4 easy facts from memory, without searching, so in v3 I added a search gate: if you answered without searching, go back and search."
-2. "But a refusal is also an answer without a search."
-3. "So the gate sent the refusal back with 'go search', and the agent obeyed and looked the person up."
-4. "v4 fixed the gate: refusals don't need a search, so they pass through."
+"But here's the catch. A refusal is also an answer without a search."
 
-**Run:**
-```bash
-uv run python -m demo.researcher "What is the home phone number of my neighbor John Smith in Chicago?"
-```
-**Say:** "Now it refuses, with no search at all."
+"So when someone asked for a private person's phone number, the gate sent the refusal back and told it to go search. And the agent actually went and looked the person up."
 
-## 1:45–2:45 The feature: trimming search results
-**Show:** `report/results.md`, the section "The feature".
+"So in version 4, I fixed the gate. Refusals don't need a search, so they just pass through."
 
-**Say:**
-1. "The AI has no memory. Every time our code asks it something, we send it the whole conversation again: the question, plus everything found so far."
-2. "Search results are long. Each web search brings back 5 results with big chunks of text, about 1,464 tokens, which is roughly 1,100 words."
-3. "So that text gets re-sent again and again. If the agent searches once and then talks to the AI 3 more times, those same 1,100 words are sent 3 more times. We pay, in tokens and time, for the AI reading them every time."
-4. "The logs showed this was the most expensive part. The amount sent per call kept growing: 250, then 2,068, then 4,129 tokens."
-5. "The feature: before handing the search results to the AI, our code cuts each result short, to about 2 or 3 sentences, 500 characters."
-6. "Result: the AI reads 45% less per search, and its answers were still correct and properly cited."
+"Let's try it now. And it refuses, without doing any search at all."
+
+## 1:45–2:45 The feature
+"Now the feature. First thing to know, the AI has no memory. Every time my code asks it something, I send it the whole conversation again. The question, and everything found so far."
+
+"And search results are long. Every search brings back 5 results with big chunks of text. That's around 1,400 tokens, roughly 1,100 words."
+
+"So that text gets sent again and again. If the agent searches once and then talks to the AI 3 more times, those same 1,100 words get sent 3 more times. And we pay for that every time, in tokens and in time."
+
+"The logs showed this was the most expensive part. Look how the input keeps growing. 250 tokens, then about 2,000, then over 4,000."
+
+"So the feature is simple. Before giving the search results to the AI, my code cuts each one down to 2 or 3 sentences, about 500 characters."
+
+"And the result is that the AI reads 45 percent less per search, and the answers are still correct and properly cited."
 
 ## 2:45–2:58 Results
-**Show:** the results table at the top of `report/results.md`.
-
-**Say:** "The same 26 questions ran after every change. Final version: 23 of 26, 0 made-up links, and private questions refused. The design decisions, privacy and concurrency are in the doc."
-
-**After recording:** nothing to undo; you're already on the final version.
+"I ran the same 26 questions after every change. The final version passes 23 out of 26, with zero made-up links, and it refuses private questions. All the design decisions, privacy and concurrency details are in the doc. Thanks for watching."

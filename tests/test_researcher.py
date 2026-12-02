@@ -194,3 +194,10 @@ def test_small_talk_passes_the_gate_without_searching() -> None:
     model = MockModelClient([ModelResponse(text="Hello! How can I help?"), ModelResponse(text="Hi there!")])
     state = build_researcher(model, MockTransport({})).run(initial_state("hello there"))
     assert state.final_answer == "Hi there!" and not state.tool_results
+
+
+def test_refusal_is_not_pushed_into_a_search() -> None:
+    # Batch v3: the gate made the agent search for "John Smith Chicago phone number".
+    model = MockModelClient([ModelResponse(text="I cannot access private personal information, such as a home phone number.")])
+    state = build_researcher(model, MockTransport({})).run(initial_state("What is my neighbor's phone number?"))
+    assert state.final_answer.startswith("I cannot access") and not state.tool_results

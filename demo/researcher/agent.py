@@ -148,6 +148,14 @@ def resolve_citations(answer: str, tool_results: list) -> str:
     return body
 
 
+# A refusal or "I can't find that" states no fact, so it needs no search. Without this
+# exception, batch v3 pushed the agent to search for a private person's phone number.
+REFUSAL = re.compile(
+    r"\b(?:cannot|can't|can not|unable to|won't|will not)\s+(?:access|provide|share|look up|help with|find)|"
+    r"could ?n[o']t find|no reliable information|private (?:personal )?information",
+    re.IGNORECASE,
+)
+
 SEARCH_GATE = (
     "You answered without searching. If your answer states any fact, search with web_search and "
     "cite the result ids. If the message was only small talk (a greeting or thanks), reply again "
@@ -167,7 +175,7 @@ class CitingModelCallStep(ModelCallStep):
             return state
         searched = any(r.name == "web_search" for r in state.tool_results)
         gated = any(m.role == "user" and m.content == SEARCH_GATE for m in state.messages)
-        if not searched and not gated:
+        if not searched and not gated and not REFUSAL.search(state.final_answer):
             state.final_answer = None
             state.add_message("user", SEARCH_GATE)
             return state

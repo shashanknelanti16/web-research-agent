@@ -1,5 +1,6 @@
 """Phase 5 closer: the demo researcher, fully mocked -- same wiring as live."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -9,6 +10,7 @@ from agentflight.llm import MockModelClient, ModelResponse
 from agentflight.state import ToolCall
 from agentflight.tools import MockTransport, TavilySearchTransport
 from demo.researcher import INSTRUCTIONS, build_researcher, initial_state
+from demo.researcher.agent import resolve_citations, source_id
 
 SEARCH_PAYLOAD = {
     "results": [
@@ -38,9 +40,7 @@ def test_researcher_grounds_its_answer_in_search_results() -> None:
             ),
             ModelResponse(
                 text=(
-                    "NVIDIA unveiled Blackwell Ultra at GTC 2025 "
-                    "[https://techcrunch.com/gtc-2025].\n\nSources:\n"
-                    "- https://techcrunch.com/gtc-2025"
+                    f"NVIDIA unveiled Blackwell Ultra at GTC 2025 [{source_id('https://techcrunch.com/gtc-2025')}]."
                 ),
                 input_tokens=400,
                 output_tokens=60,
@@ -58,7 +58,8 @@ def test_researcher_grounds_its_answer_in_search_results() -> None:
     assert [record.step for record in state.history] == ["prepare", "model", "tools", "model"]
     # The system turn carries the grounding rules the agent lives by:
     assert state.messages[0].role == "system"
-    assert "cite its source URL" in state.messages[0].content
+    assert "Never write URLs yourself" in state.messages[0].content
+    assert state.final_answer.endswith("- [NVIDIA GTC 2025 recap](https://techcrunch.com/gtc-2025)")
     assert INSTRUCTIONS in state.messages[0].content
 
 
@@ -125,3 +126,31 @@ def test_tavily_transport_wraps_http_failures_as_transient() -> None:
 def test_tavily_transport_requires_a_key() -> None:
     with pytest.raises(ValueError):
         TavilySearchTransport("")
+
+
+# --- citation ids: the Phase 2 bug fix ---------------------------------------
+
+
+def _search_result(urls):
+    from agentflight.state import ToolResult
+
+    payload = {"results": [{"id": source_id(u), "title": f"T{i}", "url": u, "content": "c"} for i, u in enumerate(urls)]}
+    return ToolResult(call_id="s1", name="web_search", output=json.dumps(payload))
+
+
+def test_cited_ids_become_the_exact_urls_the_search_returned() -> None:
+    url = "https://posts.example.com/who-is-the-current-ceo-in-microsoft"
+    answer = f"Satya Nadella is the CEO [{source_id(url)}].\n\nSources:\n- https://made-up.example.com"
+    resolved = resolve_citations(answer, [_search_result([url])])
+    assert f"[{url}]" in resolved and "made-up" not in resolved  # the model's own list is replaced
+    assert resolved.endswith(f"- [T0]({url})")
+
+
+def test_unknown_id_stays_visible() -> None:
+    assert "[unknown source Sabcde]" in resolve_citations("Claim [Sabcde].", [_search_result(["https://a.example"])])
+
+
+def test_several_ids_in_one_bracket() -> None:
+    a, b = "https://a.example", "https://b.example"
+    resolved = resolve_citations(f"Claim [{source_id(a)}, {source_id(b)}].", [_search_result([a, b])])
+    assert f"[{a}, {b}]" in resolved

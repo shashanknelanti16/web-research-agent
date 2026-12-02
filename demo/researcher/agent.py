@@ -7,12 +7,17 @@ is the instructions: answers must be grounded, every claim tied to a source
 the reader can follow, and honesty required when the evidence is not there.
 """
 
+import hashlib
+import json
+import re
+from typing import Any
+
 from pydantic import BaseModel, Field
 
 from agentflight.llm import ModelClient
 from agentflight.machine import StateMachine
 from agentflight.memory import FullHistory
-from agentflight.state import AgentState
+from agentflight.state import AgentState, ToolCall
 from agentflight.steps import ModelCallStep, PrepareStep, ToolExecStep, react_router
 from agentflight.tools import Tool, ToolExecutor, ToolRegistry, ToolTransport
 
@@ -22,12 +27,15 @@ INSTRUCTIONS = (
     "Rules:\n"
     "1. Before your first web_search call, state a brief 'Plan:' (1-2 sentences) "
     "explaining what you will search for.\n"
-    "2. Ground every claim: each factual statement must cite its source URL "
-    "in square brackets immediately after the claim, like [https://example.com].\n"
+    "2. Ground every claim: each search result has an id like S3f9a1. Right after each "
+    "factual statement, cite the id of the result it came from in square brackets, like "
+    "[S3f9a1] (several: [S3f9a1, S0b2c4]). Never write URLs yourself: the system turns "
+    "ids into links.\n"
     "3. Prefer recent, trustworthy sources; ignore clickbait.\n"
     "4. If the search results do not answer the question, say plainly that "
     "you could not find reliable information -- never invent an answer.\n"
-    "5. Keep the final answer short: a few sentences, then a Sources list."
+    "5. Keep the final answer short: a few sentences. Do not write a Sources list; "
+    "it is added for you from the ids you cite."
 )
 
 
@@ -37,6 +45,7 @@ class SearchArgs(BaseModel):
 
 
 class SearchResult(BaseModel):
+    id: str = ""
     title: str
     url: str
     content: str
@@ -57,6 +66,76 @@ web_search = Tool(
 )
 
 
+def source_id(url: str) -> str:
+    """A short, stable id per URL, so the model cites S3f9a1 instead of retyping a link.
+    Hash-based, so it needs no per-run counter and is safe across parallel runs."""
+    return "S" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:5]
+
+
+class CitableSearch:
+    """Wraps the search transport: gives every result an id the model can cite."""
+
+    def __init__(self, inner: Any) -> None:
+        self._inner = inner
+
+    def execute(self, call: ToolCall, args: BaseModel) -> Any:
+        raw = self._inner.execute(call, args)
+        if isinstance(raw, str):
+            raw = json.loads(raw)
+        results = [{"id": source_id(r["url"]), **r} for r in raw.get("results", []) if r.get("url")]
+        return {"results": results}
+
+
+_ID_GROUP = re.compile(r"\[\s*(S[0-9a-f]{5}(?:\s*,\s*S[0-9a-f]{5})*)\s*\]")
+_SOURCES_HEADING = re.compile(r"^\s*[*#_]*\s*(sources|references)\b", re.IGNORECASE | re.MULTILINE)
+
+
+def resolve_citations(answer: str, tool_results: list) -> str:
+    """Swap cited ids for the exact URLs the search returned and build the Sources list
+    from them. An id the search never returned stays visibly unresolved."""
+    known: dict[str, tuple[str, str]] = {}
+    for result in tool_results:
+        if result.name != "web_search" or result.is_error:
+            continue
+        try:
+            payload = json.loads(result.output)
+        except ValueError:
+            continue
+        for item in payload.get("results", []):
+            if item.get("id") and item.get("url"):
+                known[item["id"]] = (item["url"], item.get("title") or item["url"])
+
+    match = _SOURCES_HEADING.search(answer)
+    body = answer[: match.start()].rstrip() if match else answer
+    cited: list[str] = []
+
+    def swap(m: re.Match) -> str:
+        parts = []
+        for sid in re.findall(r"S[0-9a-f]{5}", m.group(1)):
+            if sid in known:
+                parts.append(known[sid][0])
+                if sid not in cited:
+                    cited.append(sid)
+            else:
+                parts.append(f"unknown source {sid}")
+        return "[" + ", ".join(parts) + "]"
+
+    body = _ID_GROUP.sub(swap, body)
+    if cited:
+        body += "\n\nSources:\n" + "\n".join(f"- [{known[s][1]}]({known[s][0]})" for s in cited)
+    return body
+
+
+class CitingModelCallStep(ModelCallStep):
+    """The model step, plus citation resolution on the final answer."""
+
+    def run(self, state: AgentState) -> AgentState:
+        state = super().run(state)
+        if state.final_answer:
+            state.final_answer = resolve_citations(state.final_answer, state.tool_results)
+        return state
+
+
 def build_researcher(
     model_client: ModelClient,
     search_transport: ToolTransport,
@@ -66,8 +145,8 @@ def build_researcher(
     return StateMachine(
         [
             PrepareStep(),
-            ModelCallStep(model_client, tools=registry.specs(), memory=FullHistory()),
-            ToolExecStep(ToolExecutor(registry, search_transport)),
+            CitingModelCallStep(model_client, tools=registry.specs(), memory=FullHistory()),
+            ToolExecStep(ToolExecutor(registry, CitableSearch(search_transport))),
         ],
         router=react_router,
         start="prepare",

@@ -9,12 +9,12 @@
 
 ---
 
-## 0:00–0:15 What it is
-**Say:** "This is a web-research agent. You ask a question; it searches the web and answers with a link after every sentence, or says it found nothing reliable. It runs on a small state machine, and a flight recorder logs every step."
+## 0:00–0:20 What it is and how it works
+**Say:** "This is a web-research agent. You ask a question; it searches the web and answers with a link after every sentence, or says it found nothing reliable. How it works: Gemini decides what to search, our code runs the search, and Gemini answers citing the results; a small state machine runs these steps and logs every one."
 
 **Show:** the top of `README.md` (the outcome sentence).
 
-## 0:15–0:40 Phase 1 reaching its outcome
+## 0:20–0:40 Phase 1 reaching its outcome
 **Run:**
 ```bash
 git checkout -q v1-graded && uv run python -m demo.researcher "What is Apache Iceberg?"

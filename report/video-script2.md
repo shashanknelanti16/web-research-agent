@@ -50,21 +50,21 @@ Then type `clear`.
 
 ---
 
-## 0:00–0:15 What it is
+## 0:00–0:20 What it is and how it works
 
 **0:00–0:07**
 - **Screen:** tab 1, `README.md` rendered. The Explorer sidebar is visible on the left, showing `agentflight/`, `demo/`, `datasets/`, `report/`, `runs/` and `tests/`.
 - **Do:** move the mouse along the bold "Outcome:" sentence as you speak.
 - **Say:** "This is a web-research agent. You ask a question; it searches the web and answers with a link after every sentence, or says it found nothing reliable."
 
-**0:07–0:15**
+**0:09–0:20**
 - **Screen:** tab 2, `agentflight/machine.py`.
 - **Do:** press Cmd+P, type `:92`, press Enter. Click-drag over the line numbers 95 to 108 to highlight the `while` loop and the router call on line 108.
-- **Say:** "It runs on a small state machine, and a flight recorder logs every step."
+- **Say:** "How it works: Gemini decides what to search, our code runs the search, and Gemini answers citing the results; a small state machine runs these steps and logs every one."
 
-## 0:15–0:40 Phase 1 reaching its outcome
+## 0:20–0:40 Phase 1 reaching its outcome
 
-**0:15–0:30**
+**0:20–0:32**
 - **Screen:** the terminal, full height (Ctrl+`, then the ^ icon).
 - **Do:** paste and run:
   ```bash
@@ -73,7 +73,7 @@ Then type `clear`.
   While it runs, say the line below. When the answer prints, move the mouse over a link in brackets, then over the `--- path:` line and the `--- tokens:` line.
 - **Say:** "Here's the first version, answering with a link after each claim."
 
-**0:30–0:40**
+**0:32–0:40**
 - **Screen:** the terminal.
 - **Do:** paste and run:
   ```bash

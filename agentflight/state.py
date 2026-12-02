@@ -86,6 +86,9 @@ class AgentState(BaseModel):
     input_tokens: int = 0
     output_tokens: int = 0
     thinking_tokens: int = 0
+    # One entry per model call: timing, waiting, retries and tokens -- so the trace
+    # shows where a run's time and tokens went, not just running totals.
+    model_calls: list[dict[str, Any]] = Field(default_factory=list)
 
     def add_message(self, role: Role, content: str) -> None:
         self.messages.append(Message(role=role, content=content))

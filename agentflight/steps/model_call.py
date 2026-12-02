@@ -35,6 +35,20 @@ class ModelCallStep:
         visible = self._memory.view(state.messages)
         response = self._client.complete(state.instructions, visible, self._tools)
 
+        state.model_calls.append(
+            {
+                "call": len(state.model_calls) + 1,
+                "api_ms": response.api_ms,
+                "waited_ms": response.waited_ms,
+                "retries": response.retries,
+                "stop_reason": response.stop_reason,
+                "model": response.model,
+                "input_tokens": response.input_tokens,
+                "output_tokens": response.output_tokens,
+                "thinking_tokens": response.thinking_tokens,
+                "reasoning": response.reasoning,
+            }
+        )
         state.input_tokens += response.input_tokens
         state.output_tokens += response.output_tokens
         state.thinking_tokens += response.thinking_tokens

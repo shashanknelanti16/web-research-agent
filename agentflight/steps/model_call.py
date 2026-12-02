@@ -37,12 +37,14 @@ class ModelCallStep:
 
         state.input_tokens += response.input_tokens
         state.output_tokens += response.output_tokens
+        state.thinking_tokens += response.thinking_tokens
 
         state.messages.append(
             Message(
                 role="assistant",
                 content=response.text or "",
                 tool_calls=response.tool_calls,
+                raw=response.raw_content,  # replayed unchanged: keeps Gemini's thought signatures
             )
         )
 

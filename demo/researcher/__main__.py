@@ -12,7 +12,7 @@ import sys
 import time
 from pathlib import Path
 
-from agentflight.llm import GeminiClient
+from agentflight.llm import GeminiClient, RetryingModelClient
 from agentflight.tools import TavilySearchTransport
 from agentflight.trace import TraceRecorder
 from demo.researcher.agent import build_researcher, initial_state
@@ -43,7 +43,7 @@ def main() -> int:
             return 2
 
     machine = build_researcher(
-        GeminiClient(max_tokens=2048),
+        RetryingModelClient(GeminiClient(max_tokens=2048), requests_per_minute=10),
         TavilySearchTransport(os.environ["TAVILY_API_KEY"]),
     )
 

@@ -49,6 +49,10 @@ class Message(BaseModel):
     content: str
     tool_calls: list[ToolCall] = Field(default_factory=list)  # assistant turns
     tool_call_id: str | None = None  # tool turns: which call this answers
+    # Assistant turns: the provider's own content, replayed unchanged on the next call.
+    # Gemini 3-series models reject function-calling turns whose thought signatures
+    # were dropped, so rebuilding the turn from text + tool_calls is not enough.
+    raw: dict[str, Any] | None = None
 
 
 class StepRecord(BaseModel):
@@ -81,6 +85,7 @@ class AgentState(BaseModel):
     # material of the system-metrics eval dimension.
     input_tokens: int = 0
     output_tokens: int = 0
+    thinking_tokens: int = 0
 
     def add_message(self, role: Role, content: str) -> None:
         self.messages.append(Message(role=role, content=content))

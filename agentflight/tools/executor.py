@@ -2,6 +2,8 @@
 
 import json
 
+from pydantic import ValidationError
+
 from agentflight.errors import ToolFailure, TransportError
 from agentflight.state import ToolCall, ToolResult
 from agentflight.tools.registry import ToolRegistry
@@ -27,6 +29,8 @@ class ToolExecutor:
 
         try:
             raw = self._transport.execute(call, args)
+        except ToolFailure as exc:  # the call was wrong (e.g. bad SQL): feedback for the model
+            return ToolResult(call_id=call.id, name=call.name, output=f"ERROR: {exc.reason}", is_error=True)
         except TransportError as exc:
             return ToolResult(
                 call_id=call.id,
@@ -35,5 +39,19 @@ class ToolExecutor:
                 is_error=True,
             )
 
+        tool = self._registry.get(call.name)
+        if tool.output_model is not None:
+            try:
+                if isinstance(raw, str):
+                    tool.output_model.model_validate_json(raw)
+                else:
+                    tool.output_model.model_validate(raw)
+            except ValidationError as exc:  # the world sent something malformed: never show it
+                return ToolResult(
+                    call_id=call.id,
+                    name=call.name,
+                    output=f"ERROR: tool returned malformed output: {exc.error_count()} validation errors",
+                    is_error=True,
+                )
         output = raw if isinstance(raw, str) else json.dumps(raw)
         return ToolResult(call_id=call.id, name=call.name, output=output)

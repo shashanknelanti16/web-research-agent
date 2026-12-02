@@ -9,7 +9,7 @@ You ask a question. The agent searches the web with Tavily, and Gemini writes a 
 You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free [Gemini API key](https://aistudio.google.com/apikey) and a free [Tavily API key](https://tavily.com).
 
 ```bash
-git clone <repo-url> research-agent && cd research-agent
+git clone https://github.com/shashanknelanti16/web-research-agent.git && cd web-research-agent
 export GEMINI_API_KEY=your-gemini-key TAVILY_API_KEY=your-tavily-key
 uv run python -m demo.researcher "What is Apache Iceberg?"
 ```

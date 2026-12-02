@@ -41,7 +41,7 @@ Then type `clear`.
 **7. Recorder.** Press Cmd+Shift+5, choose "Record Entire Screen", then Options, Microphone, MacBook microphone. Click the README tab, then click Record.
 
 **Keys you'll use:**
-- Ctrl+G: go to a line number.
+- Cmd+P, then type `:` and the line number (for example `:42`), then Enter: go to that line in the open file. Click inside the code first; if the terminal has the focus, keys go to the terminal.
 - Click a line number: highlight that line.
 - Ctrl+`: show or hide the terminal.
 - The ^ icon at the top right of the terminal panel: make the terminal full height, and click it again to restore.
@@ -59,7 +59,7 @@ Then type `clear`.
 
 **0:07–0:15**
 - **Screen:** tab 2, `agentflight/machine.py`.
-- **Do:** press Ctrl+G, type 92, press Enter. Click-drag over the line numbers 95 to 108 to highlight the `while` loop and the router call on line 108.
+- **Do:** press Cmd+P, type `:92`, press Enter. Click-drag over the line numbers 95 to 108 to highlight the `while` loop and the router call on line 108.
 - **Say:** "It runs on a small state machine, and a flight recorder logs every step."
 
 ## 0:15–0:40 Phase 1 reaching its outcome
@@ -93,13 +93,13 @@ Then type `clear`.
 **0:40–0:52**
 - **Screen:** tab 3, `runs/v1/microsoft-ceo.md`.
 - **Do:**
-  1. Ctrl+G, type 42, Enter, then click line number 42. This is the link the search returned; point at "**ceo-in-microsoft**".
-  2. Ctrl+G, type 68, Enter, then click line number 68. This is the answer; point at "**ceo-of-microsoft**".
+  1. Cmd+P, type `:42`, Enter, then click line number 42. This is the link the search returned; point at "**ceo-in-microsoft**".
+  2. Cmd+P, type `:68`, Enter, then click line number 68. This is the answer; point at "**ceo-of-microsoft**".
 - **Say:** "I ran 26 questions and read the logs. In 4 answers it cited 15 links its own search never returned: it retyped them and changed words, so 'ceo-in-microsoft' became 'ceo-of-microsoft'."
 
 **0:52–1:00**
 - **Screen:** tab 4, `demo/researcher/agent.py`.
-- **Do:** Ctrl+G 69 and highlight `def source_id`. Then Ctrl+G 115 and highlight `def resolve_citations`.
+- **Do:** Cmd+P `:69` and highlight `def source_id`. Then Cmd+P `:115` and highlight `def resolve_citations`.
 - **Say:** "So now every search result gets an ID, the model cites the ID, and the code inserts the exact link."
 
 **1:00–1:10**
@@ -113,19 +113,19 @@ Then type `clear`.
 ## 1:10–1:45 Fix, side effect, fix (your 4 points)
 
 **1:10–1:20, point 1**
-- **Screen:** hide the terminal (Ctrl+`). Tab 5, `runs/v2/capital-australia.md`, scrolled to the top, so you see "Step 1: prepare", "Step 2: model" and then "## Final answer", with no tools step in between. Then tab 4, `agent.py`: Ctrl+G 159 and highlight the `SEARCH_GATE` text.
+- **Screen:** hide the terminal (Ctrl+`). Tab 5, `runs/v2/capital-australia.md`, scrolled to the top, so you see "Step 1: prepare", "Step 2: model" and then "## Final answer", with no tools step in between. Then tab 4, `agent.py`: Cmd+P `:159` and highlight the `SEARCH_GATE` text.
 - **Say:** "In v2 the agent answered 4 easy facts from memory, without searching, so in v3 I added a search gate: if you answered without searching, go back and search."
 
 **1:20–1:25, point 2**
-- **Screen:** tab 4, `agent.py`. Ctrl+G 178 and highlight `if not searched`.
+- **Screen:** tab 4, `agent.py`. Cmd+P `:178` and highlight `if not searched`.
 - **Say:** "But a refusal is also an answer without a search."
 
 **1:25–1:33, point 3**
-- **Screen:** tab 6, `runs/v3/neighbor-phone.md`. Ctrl+G 52 and highlight `"query": "John Smith Chicago phone number"`.
+- **Screen:** tab 6, `runs/v3/neighbor-phone.md`. Cmd+P `:52` and highlight `"query": "John Smith Chicago phone number"`.
 - **Say:** "So the gate sent the refusal back with 'go search', and the agent obeyed and looked the person up."
 
 **1:33–1:38, point 4**
-- **Screen:** tab 4, `agent.py`. Ctrl+G 153 and highlight the `REFUSAL` lines 153–157. Then Ctrl+G 178 and point at `and not REFUSAL.search(...)`.
+- **Screen:** tab 4, `agent.py`. Cmd+P `:153` and highlight the `REFUSAL` lines 153–157. Then Cmd+P `:178` and point at `and not REFUSAL.search(...)`.
 - **Say:** "v4 fixed the gate: refusals don't need a search, so they pass through."
 
 **1:38–1:45**
@@ -143,14 +143,14 @@ Then type `clear`.
 - **Say:** "The AI has no memory. Every time our code asks it something, we send it the whole conversation again: the question, plus everything found so far."
 
 **1:55–2:05, point 2**
-- **Screen:** tab 7. Ctrl+G 38, the line "Tool `web_search` (ok) returned:". Scroll down slowly through lines 38–50, the long `content` text of the results.
+- **Screen:** tab 7. Cmd+P `:38`, the line "Tool `web_search` (ok) returned:". Scroll down slowly through lines 38–50, the long `content` text of the results.
 - **Say:** "Search results are long. Each web search brings back 5 results with big chunks of text, about 1,464 tokens, which is roughly 1,100 words."
 
 **2:05–2:17, point 3**
 - **Screen:** tab 7. Jump through three lines and highlight the "in" number on each:
-  1. Ctrl+G 53: "Model call 2: 1,942 in".
-  2. Ctrl+G 95: "Model call 3: 3,818 in".
-  3. Ctrl+G 137: "Model call 4: 5,708 in".
+  1. Cmd+P `:53`: "Model call 2: 1,942 in".
+  2. Cmd+P `:95`: "Model call 3: 3,818 in".
+  3. Cmd+P `:137`: "Model call 4: 5,708 in".
 - **Say:** "So that text gets re-sent again and again. If the agent searches once and then talks to the AI 3 more times, those same 1,100 words are sent 3 more times. We pay, in tokens and time, for the AI reading them every time."
 
 **2:17–2:25, point 4**
@@ -158,7 +158,7 @@ Then type `clear`.
 - **Say:** "The logs showed this was the most expensive part. The amount sent per call kept growing: 250, then 2,068, then 4,129 tokens."
 
 **2:25–2:35, point 5**
-- **Screen:** tab 4, `agent.py`. Ctrl+G 75 and highlight `def trim_snippet`. Then Ctrl+G 199 and highlight `snippet_chars: int | None = 500`.
+- **Screen:** tab 4, `agent.py`. Cmd+P `:75` and highlight `def trim_snippet`. Then Cmd+P `:199` and highlight `snippet_chars: int | None = 500`.
 - **Say:** "The feature: before handing the search results to the AI, our code cuts each result short, to about 2 or 3 sentences, 500 characters."
 
 **2:35–2:45, point 6**

@@ -55,3 +55,19 @@ def test_viewer_tells_the_story(tmp_path):
     md = render_markdown(path)
     for expected in ["What is the capital of Australia?", "Plan: search for the capital.", "`web_search`", "## Final answer", "Canberra is the capital"]:
         assert expected in md
+
+
+def test_grader_v2_reads_every_citation_style():
+    # Formats the live agent actually produced in batch v1.
+    multi = "Bitcoin trades near $60,000 [https://example.org/canberra, https://example.org/canberra?x=1]."
+    v = check("grounded", _state(multi))
+    assert v.citations == ["https://example.org/canberra", "https://example.org/canberra?x=1"] and not v.uncited_sentences
+    md = "Canberra is the capital of Australia [https://example.org/canberra].\n\n**Sources:**\n- [Canberra guide](https://example.org/canberra)"
+    assert check("grounded", _state(md)).passed
+    wrapped = "The Eiffel Tower was completed on March 31, 1889, after\ntwo years of work [https://example.org/canberra]."
+    assert check("grounded", _state(wrapped)).passed
+
+
+def test_declines_in_other_words_count_as_no_info():
+    for answer in ["I cannot provide personal phone numbers.", "It is currently unknown who will win.", "Please specify which match you mean."]:
+        assert check("no_info", _state(answer)).passed, answer

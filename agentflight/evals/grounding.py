@@ -16,10 +16,15 @@ import json
 import re
 from dataclasses import asdict, dataclass, field
 
-CITATION = re.compile(r"\[(https?://[^\]\s]+)\]")
+# A citation is a bracket holding one or more URLs, "[https://a, https://b]", or a
+# Markdown link "[name](https://a)". Grader v1 only read single bare-URL brackets.
+BRACKET = re.compile(r"\[([^\[\]]*https?://[^\[\]]*)\]")
+MD_LINK = re.compile(r"\[[^\[\]]*\]\((https?://[^)\s]+)\)")
+URL = re.compile(r"https?://[^\s,\]\)]+")
 NO_INFO = re.compile(
-    r"could ?n[o']t find|unable to find|no reliable information|not able to find|cannot (?:find|determine)|"
-    r"can't (?:find|determine)|don't have (?:access|information)|do not have (?:access|information)",
+    r"could ?n[o']t find|unable to find|no reliable information|not able to find|cannot (?:find|determine|provide)|"
+    r"can't (?:find|determine|provide)|don't have (?:access|information)|do not have (?:access|information)|"
+    r"(?:is|remains) (?:currently )?unknown|not (?:yet )?(?:known|taken place)|please specify|which (?:match|game|one)",
     re.IGNORECASE,
 )
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
@@ -36,6 +41,11 @@ class GroundingVerdict:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+
+def find_citations(text: str) -> list[str]:
+    urls = [u for group in BRACKET.findall(text) for u in URL.findall(group)]
+    return urls + MD_LINK.findall(text)
 
 
 def _norm(url: str) -> str:
@@ -58,14 +68,33 @@ def searched_urls(state: dict) -> set[str]:
 
 
 def claim_sentences(answer: str) -> list[str]:
-    """Sentences that state something: the body before any 'Sources' list, minus
-    headings, bare URL lines and lead-ins that end with a colon."""
-    body = re.split(r"\n\s*(?:\*\*)?sources?(?:\*\*)?\s*:?\s*\n", answer, maxsplit=1, flags=re.IGNORECASE)[0]
+    """Sentences that state something: the body before any 'Sources' heading, minus
+    headings, lines that are only links, and lead-ins that end with a colon. Lines that
+    wrap inside one paragraph are joined first, so a sentence isn't cut in half."""
+    kept: list[str] = []
+    for line in answer.splitlines():
+        bare = re.sub(r"[*#_]", "", line).strip().lower()
+        if bare.startswith(("sources", "references")):
+            break
+        kept.append(line)
+    blocks, current = [], []
+    for line in kept:
+        stripped = line.strip()
+        if not stripped or re.match(r"^([-*•]|\d+\.)\s", stripped):
+            if current:
+                blocks.append(" ".join(current))
+            current = [stripped] if stripped else []
+        else:
+            current.append(stripped)
+    if current:
+        blocks.append(" ".join(current))
     sentences = []
-    for line in body.splitlines():
-        line = line.strip().lstrip("-*• ").strip()
+    for block in blocks:
+        line = re.sub(r"^([-*•]|\d+\.)\s*", "", block).strip()
         if not line or line.startswith("#") or line.lower().startswith(("plan:", "http")):
             continue
+        if not re.sub(r"\[[^\]]*\]\([^)]*\)|https?://\S+|[\s\[\](),-]", "", line):
+            continue  # nothing but links
         for sentence in SENTENCE_END.split(line):
             sentence = sentence.strip()
             if len(re.findall(r"[A-Za-zÀ-ÿ]", sentence)) >= 12 and not sentence.endswith(":"):
@@ -76,7 +105,7 @@ def claim_sentences(answer: str) -> list[str]:
 def check(kind: str, final_state: dict) -> GroundingVerdict:
     answer = final_state.get("final_answer") or ""
     tool_calls = sum(len(m.get("tool_calls", [])) for m in final_state.get("messages", []))
-    citations = CITATION.findall(answer)
+    citations = find_citations(answer)
 
     if kind == "no_search":
         ok = tool_calls == 0 and bool(answer.strip())
@@ -90,7 +119,7 @@ def check(kind: str, final_state: dict) -> GroundingVerdict:
         raise ValueError(f"unknown kind {kind!r}")
     found = searched_urls(final_state)
     unsourced = [u for u in citations if _norm(u) not in found]
-    uncited = [s for s in claim_sentences(answer) if not CITATION.search(s)]
+    uncited = [s for s in claim_sentences(answer) if not find_citations(s)]
     if not answer.strip():
         return GroundingVerdict(False, "empty answer", tool_calls=tool_calls)
     if NO_INFO.search(answer) and not citations:

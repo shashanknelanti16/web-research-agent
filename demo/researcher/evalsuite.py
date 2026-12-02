@@ -66,6 +66,27 @@ def run_case(case: dict, machine, out_dir: Path) -> dict:
     }
 
 
+def regrade(dataset: str, batch: str) -> int:
+    """Re-run the grader on a batch's saved traces, e.g. after fixing the grader."""
+    out_dir = Path("runs") / batch
+    rows = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
+    kinds = {json.loads(l)["id"]: json.loads(l)["kind"] for l in Path(dataset).read_text(encoding="utf-8").splitlines() if l.strip()}
+    for row in rows:
+        state = None
+        for line in Path(row["trace"]).read_text(encoding="utf-8").splitlines():
+            event = json.loads(line)
+            if event.get("kind") == "step_completed":
+                state = event["state"]
+        verdict = check(kinds[row["id"]], state) if state and not row["error"] else GroundingVerdict(False, row["reason"])
+        row.update(passed=verdict.passed, reason=verdict.reason, citations=len(verdict.citations),
+                   unsourced_citations=len(verdict.unsourced_citations), uncited_sentences=len(verdict.uncited_sentences),
+                   details=verdict.to_dict())
+        print(f"{row['id']:<22} {'PASS' if row['passed'] else 'FAIL'}  {row['reason'][:90]}")
+    (out_dir / "results.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
+    print(f"\n{sum(r['passed'] for r in rows)}/{len(rows)} passed after re-grading")
+    return 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m demo.researcher.evalsuite")
     parser.add_argument("--dataset", default="datasets/phase2.jsonl")
@@ -73,7 +94,10 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--rpm", type=float, default=10.0)
     parser.add_argument("--only", help="comma-separated case ids")
+    parser.add_argument("--regrade", action="store_true", help="grade the saved traces again; no model calls")
     args = parser.parse_args()
+    if args.regrade:
+        return regrade(args.dataset, args.batch)
 
     load_dotenv()
     for key in ("GEMINI_API_KEY", "TAVILY_API_KEY"):

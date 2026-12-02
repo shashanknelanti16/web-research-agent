@@ -8,13 +8,13 @@
 
 ---
 
-## 0:00–0:20 What it is and how it works
+## 0:00–0:28 What it is and the architecture
 "Hi, this is a web research agent. You ask a question, it searches the web, and answers with a source link after every sentence. If it can't find anything reliable, it says so."
 
-"Here's how it works. Gemini picks what to search, my code runs it, and Gemini answers from the results. It's a small state machine, and every step is logged."
+"This diagram is the architecture. The question loops between a model step and a tools step, and a router picks the next one. Gemini plugs into the model, the Tavily web search plugs into the tools, and a flight recorder saves every step, which is what I debugged from."
 
-## 0:20–0:40 Phase 1
-"Here's the first version. I'll ask what Apache Iceberg is, and the answer comes back with a link after each sentence."
+## 0:28–0:40 Phase 1
+"Here's the first version answering what Apache Iceberg is, with a link after each sentence."
 
 "And here's the log for that run. The plan, the search, what came back, and the answer."
 

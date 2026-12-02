@@ -154,3 +154,18 @@ def test_several_ids_in_one_bracket() -> None:
     a, b = "https://a.example", "https://b.example"
     resolved = resolve_citations(f"Claim [{source_id(a)}, {source_id(b)}].", [_search_result([a, b])])
     assert f"[{a}, {b}]" in resolved
+
+
+# --- snippet trimming: the Phase 2 feature -----------------------------------
+
+
+def test_snippets_are_trimmed_at_a_sentence_boundary() -> None:
+    from demo.researcher.agent import CitableSearch, trim_snippet
+
+    text = "First sentence is here. Second sentence is a bit longer than the first one. Third."
+    assert trim_snippet(text, 40) == "First sentence is here."  # sentence end keeps at least half the limit
+    assert trim_snippet(text, 60).endswith(" …")  # otherwise cut at a word
+    assert trim_snippet("short", 60) == "short"
+    transport = CitableSearch(MockTransport({"web_search": [SEARCH_PAYLOAD]}), snippet_chars=20)
+    result = transport.execute(ToolCall(id="s1", name="web_search"), FakeArgs())  # type: ignore[arg-type]
+    assert len(result["results"][0]["content"]) <= 22 and result["results"][0]["id"] == source_id("https://techcrunch.com/gtc-2025")

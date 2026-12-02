@@ -95,6 +95,7 @@ def main() -> int:
     parser.add_argument("--rpm", type=float, default=10.0)
     parser.add_argument("--only", help="comma-separated case ids")
     parser.add_argument("--regrade", action="store_true", help="grade the saved traces again; no model calls")
+    parser.add_argument("--snippet-chars", type=int, default=500, help="trim each search result to this many characters; 0 = no trimming")
     args = parser.parse_args()
     if args.regrade:
         return regrade(args.dataset, args.batch)
@@ -109,7 +110,9 @@ def main() -> int:
         cases = [c for c in cases if c["id"] in set(args.only.split(","))]
 
     model = RetryingModelClient(GeminiClient(max_tokens=2048), requests_per_minute=args.rpm)
-    machine = build_researcher(model, TavilySearchTransport(os.environ["TAVILY_API_KEY"]))
+    machine = build_researcher(
+        model, TavilySearchTransport(os.environ["TAVILY_API_KEY"]), snippet_chars=args.snippet_chars or None
+    )
     out_dir = Path("runs") / args.batch
     out_dir.mkdir(parents=True, exist_ok=True)
 

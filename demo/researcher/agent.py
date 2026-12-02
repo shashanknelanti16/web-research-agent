@@ -72,17 +72,39 @@ def source_id(url: str) -> str:
     return "S" + hashlib.sha1(url.encode("utf-8")).hexdigest()[:5]
 
 
-class CitableSearch:
-    """Wraps the search transport: gives every result an id the model can cite."""
+def trim_snippet(text: str, limit: int) -> str:
+    """Cut to at most `limit` characters, at a sentence or word boundary when possible."""
+    if len(text) <= limit:
+        return text
+    cut = text[:limit]
+    end = max(cut.rfind(". "), cut.rfind("! "), cut.rfind("? "))
+    if end >= limit // 2:
+        return cut[: end + 1]
+    space = cut.rfind(" ")
+    return (cut[:space] if space > 0 else cut) + " …"
 
-    def __init__(self, inner: Any) -> None:
+
+class CitableSearch:
+    """Wraps the search transport: gives every result an id the model can cite and,
+    when `snippet_chars` is set, trims each result's text (Phase 2 feature: each search
+    added about 1,500 tokens that were re-sent on every later model call)."""
+
+    def __init__(self, inner: Any, snippet_chars: int | None = None) -> None:
         self._inner = inner
+        self._snippet_chars = snippet_chars
 
     def execute(self, call: ToolCall, args: BaseModel) -> Any:
         raw = self._inner.execute(call, args)
         if isinstance(raw, str):
             raw = json.loads(raw)
-        results = [{"id": source_id(r["url"]), **r} for r in raw.get("results", []) if r.get("url")]
+        results = []
+        for r in raw.get("results", []):
+            if not r.get("url"):
+                continue
+            item = {"id": source_id(r["url"]), **r}
+            if self._snippet_chars:
+                item["content"] = trim_snippet(item.get("content", ""), self._snippet_chars)
+            results.append(item)
         return {"results": results}
 
 
@@ -140,13 +162,14 @@ def build_researcher(
     model_client: ModelClient,
     search_transport: ToolTransport,
     max_steps: int = 12,
+    snippet_chars: int | None = 500,
 ) -> StateMachine:
     registry = ToolRegistry([web_search])
     return StateMachine(
         [
             PrepareStep(),
             CitingModelCallStep(model_client, tools=registry.specs(), memory=FullHistory()),
-            ToolExecStep(ToolExecutor(registry, CitableSearch(search_transport))),
+            ToolExecStep(ToolExecutor(registry, CitableSearch(search_transport, snippet_chars))),
         ],
         router=react_router,
         start="prepare",

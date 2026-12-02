@@ -36,7 +36,11 @@ def run_case(case: dict, machine, out_dir: Path) -> dict:
         error = f"{type(exc).__name__}: {exc}"
     wall_s = round(time.perf_counter() - started, 1)
     final = state.model_dump()
-    verdict = check(case["kind"], final) if error is None else GroundingVerdict(False, f"run failed: {error}")
+    verdict = (
+        check(case["kind"], final)
+        if error is None
+        else GroundingVerdict(False, f"run failed: {error}")
+    )
     md_path = trace_path.with_suffix("").with_suffix(".md")
     md_path.write_text(render_markdown(trace_path), encoding="utf-8")
     calls = final.get("model_calls", [])
@@ -70,19 +74,32 @@ def regrade(dataset: str, batch: str) -> int:
     """Re-run the grader on a batch's saved traces, e.g. after fixing the grader."""
     out_dir = Path("runs") / batch
     rows = json.loads((out_dir / "results.json").read_text(encoding="utf-8"))
-    kinds = {json.loads(l)["id"]: json.loads(l)["kind"] for l in Path(dataset).read_text(encoding="utf-8").splitlines() if l.strip()}
+    lines = Path(dataset).read_text(encoding="utf-8").splitlines()
+    cases = [json.loads(line) for line in lines if line.strip()]
+    kinds = {case["id"]: case["kind"] for case in cases}
     for row in rows:
         state = None
         for line in Path(row["trace"]).read_text(encoding="utf-8").splitlines():
             event = json.loads(line)
             if event.get("kind") == "step_completed":
                 state = event["state"]
-        verdict = check(kinds[row["id"]], state) if state and not row["error"] else GroundingVerdict(False, row["reason"])
-        row.update(passed=verdict.passed, reason=verdict.reason, citations=len(verdict.citations),
-                   unsourced_citations=len(verdict.unsourced_citations), uncited_sentences=len(verdict.uncited_sentences),
-                   details=verdict.to_dict())
+        verdict = (
+            check(kinds[row["id"]], state)
+            if state and not row["error"]
+            else GroundingVerdict(False, row["reason"])
+        )
+        row.update(
+            passed=verdict.passed,
+            reason=verdict.reason,
+            citations=len(verdict.citations),
+            unsourced_citations=len(verdict.unsourced_citations),
+            uncited_sentences=len(verdict.uncited_sentences),
+            details=verdict.to_dict(),
+        )
         print(f"{row['id']:<22} {'PASS' if row['passed'] else 'FAIL'}  {row['reason'][:90]}")
-    (out_dir / "results.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
+    (out_dir / "results.json").write_text(
+        json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     print(f"\n{sum(r['passed'] for r in rows)}/{len(rows)} passed after re-grading")
     return 0
 
@@ -94,8 +111,15 @@ def main() -> int:
     parser.add_argument("--workers", type=int, default=3)
     parser.add_argument("--rpm", type=float, default=10.0)
     parser.add_argument("--only", help="comma-separated case ids")
-    parser.add_argument("--regrade", action="store_true", help="grade the saved traces again; no model calls")
-    parser.add_argument("--snippet-chars", type=int, default=500, help="trim each search result to this many characters; 0 = no trimming")
+    parser.add_argument(
+        "--regrade", action="store_true", help="grade the saved traces again; no model calls"
+    )
+    parser.add_argument(
+        "--snippet-chars",
+        type=int,
+        default=500,
+        help="trim each search result to this many characters; 0 = no trimming",
+    )
     args = parser.parse_args()
     if args.regrade:
         return regrade(args.dataset, args.batch)
@@ -105,13 +129,19 @@ def main() -> int:
         if not os.environ.get(key):
             print(f"missing {key} (put it in .env)")
             return 2
-    cases = [json.loads(line) for line in Path(args.dataset).read_text(encoding="utf-8").splitlines() if line.strip()]
+    cases = [
+        json.loads(line)
+        for line in Path(args.dataset).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     if args.only:
         cases = [c for c in cases if c["id"] in set(args.only.split(","))]
 
     model = RetryingModelClient(GeminiClient(max_tokens=2048), requests_per_minute=args.rpm)
     machine = build_researcher(
-        model, TavilySearchTransport(os.environ["TAVILY_API_KEY"]), snippet_chars=args.snippet_chars or None
+        model,
+        TavilySearchTransport(os.environ["TAVILY_API_KEY"]),
+        snippet_chars=args.snippet_chars or None,
     )
     out_dir = Path("runs") / args.batch
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -122,20 +152,28 @@ def main() -> int:
         row = run_case(case, machine, out_dir)
         with lock:
             done[0] += 1
-            print(f"[{done[0]}/{len(cases)}] {row['id']:<22} {'PASS' if row['passed'] else 'FAIL'} {row['wall_s']:>6}s  {row['reason'][:90]}")
+            print(
+                f"[{done[0]}/{len(cases)}] {row['id']:<22} {'PASS' if row['passed'] else 'FAIL'} {row['wall_s']:>6}s  {row['reason'][:90]}"
+            )
         return row
 
     with ThreadPoolExecutor(max_workers=args.workers) as pool:
         rows = list(pool.map(one, cases))
 
-    (out_dir / "results.json").write_text(json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8")
+    (out_dir / "results.json").write_text(
+        json.dumps(rows, indent=2, ensure_ascii=False), encoding="utf-8"
+    )
     with (out_dir / "results.csv").open("w", newline="", encoding="utf-8") as f:
-        writer = csv.DictWriter(f, fieldnames=[k for k in rows[0] if k != "details"], extrasaction="ignore")
+        writer = csv.DictWriter(
+            f, fieldnames=[k for k in rows[0] if k != "details"], extrasaction="ignore"
+        )
         writer.writeheader()
         writer.writerows(rows)
     passed = sum(r["passed"] for r in rows)
-    print(f"\n{passed}/{len(rows)} passed · results in {out_dir}/results.csv · readable logs: {out_dir}/*.md")
-    for kind in sorted({r['kind'] for r in rows}):
+    print(
+        f"\n{passed}/{len(rows)} passed · results in {out_dir}/results.csv · readable logs: {out_dir}/*.md"
+    )
+    for kind in sorted({r["kind"] for r in rows}):
         group = [r for r in rows if r["kind"] == kind]
         print(f"  {kind:<10} {sum(r['passed'] for r in group)}/{len(group)}")
     return 0

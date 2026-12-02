@@ -1,174 +1,108 @@
-# AgentFlight
+# Grounded web-research agent
 
-1. One-Sentence Outcome Statement
+You ask a question. The agent searches the web with Tavily, and Gemini writes a short answer with a source link after every claim. If the search finds nothing reliable, the agent says so instead of guessing.
 
-Given a user question, retrieve current web results via web_search and produce a concise answer where every factual claim is followed by its [https://...] source URL—or explicitly state that no reliable information was found when the evidence is missing.
+> **Outcome:** Given a user question, retrieve current web results via `web_search` and produce a concise answer where every factual claim is followed by its `[https://...]` source URL, or explicitly state that no reliable information was found when the evidence is missing.
 
-[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+## Run it in 3 commands
 
-> **Outcome:** Given a user question, retrieve current web results via `web_search` and produce a concise answer where every factual claim is followed by its `[https://...]` source URL—or explicitly state that no reliable information was found when the evidence is missing.
+You need [uv](https://docs.astral.sh/uv/getting-started/installation/), a free [Gemini API key](https://aistudio.google.com/apikey) and a free [Tavily API key](https://tavily.com).
 
-No LangGraph, no CrewAI — the runtime is readable, from-scratch Python, because the
-point is to show the mechanics: how an agent loop actually works, and how every run
-is recorded.
+```bash
+git clone <repo-url> research-agent && cd research-agent
+export GEMINI_API_KEY=your-gemini-key TAVILY_API_KEY=your-tavily-key
+uv run python -m demo.researcher "What is Apache Iceberg?"
+```
 
-## What's inside
+The answer prints with a link after each claim, and the run's log is saved to `runs/research-<time>.trace.jsonl`. To read the log:
 
-- 🔁 **A state-machine agent runtime** — typed state (Pydantic), single-job steps,
-  conditional routing, a step budget so loops can never mean forever.
-- 🚪 **Gate-checked tool use** — the model's arguments are validated *before* the world
-  is touched; the world's responses are validated *before* the model sees them.
-  Transient failures retry invisibly; permanent ones become structured errors the
-  agent can reason about.
-- ✈️ **A trajectory flight recorder** — every run writes a crash-safe JSONL trace
-  (every thought, tool call, observation, gate outcome, token count, timing). Any
-  run reconstructs fully from its file alone: *if it isn't in the trace, it didn't
-  happen.*
-- 📊 **A first-class evaluation harness** — golden datasets, rule evaluators across
-  four dimensions (task completion, quality, tool interaction, system metrics),
-  three lenses (final response, single step, trajectory), a bias-aware LLM-as-judge,
-  and a **CI regression gate** that fails the build when behavior breaks.
-- 🔍 **A trajectory viewer** — any trace file becomes a terminal story or a
-  self-contained HTML report.
-- 🌐 **A demo agent** — a grounded web researcher that must cite a source URL for
-  every claim, and says so honestly when it can't.
+```bash
+uv run python -m agentflight.trace runs/research-<time>.trace.jsonl
+```
 
-Everything runs **fully mocked by default**: 90+ tests and the CI eval gate need no
-API keys and no network. The live model (Gemini) and live search (Tavily) are
-injected through the same two interfaces the mocks implement.
+It shows the question, the plan, each search and what it returned, each model call with its time and tokens, and the final answer.
 
 ## Architecture
 
 ```mermaid
 flowchart TB
     subgraph runtime["agentflight runtime (state machine)"]
-        Q[user query] --> PREP[prepare]
+        Q[user question] --> PREP[prepare]
         PREP --> MODEL[model call]
         MODEL --> DECIDE{router}
         DECIDE -- tool calls --> TOOLS[tool executor<br/>gates + retries]
         TOOLS --> MODEL
-        DECIDE -- answer --> FINAL[final answer]
+        DECIDE -- answer --> FINAL[final answer<br/>source IDs become URLs]
     end
 
     MC[ModelClient<br/>Gemini / mock] -.injected.-> MODEL
     TT[ToolTransport<br/>Tavily / mock] -.injected.-> TOOLS
 
     runtime -- every step --> REC[(trace JSONL<br/>flight recorder)]
-    REC --> VIEW[viewer<br/>terminal + HTML]
-    REC --> EVAL[eval harness]
-    DS[(golden datasets)] --> EVAL
-    EVAL --> GATE[CI regression gate]
+    REC --> VIEW[viewer<br/>readable log]
+    REC --> EVAL[grader<br/>26 questions]
 ```
 
-Two rules fall out of this picture:
+The runtime is plain Python with no agent framework, so every step can be logged and tested.
 
-1. **The trace is the single source of truth.** The viewer and every evaluator consume
-   the same replay, never the live process — so any verdict can be re-verified from
-   the file it points at.
-2. **Reasoning is separated from execution.** The model states intent; injectable
-   transports act. Swapping live for mock is a constructor argument, not a code path.
+- **prepare** puts the rules and the question into the conversation.
+- **model call** sends the conversation to Gemini, which either asks for a search or writes the answer.
+- **tool executor** checks the search arguments against a schema, calls Tavily, and checks the response before the model sees it.
+- **router** picks the next step and stops at the final answer. A 12-step limit ends any run that keeps searching.
+- **flight recorder** saves the full state after every step, one file per run, so even a crashed run leaves a log.
 
-## Quickstart
+Gemini and Tavily plug in through two small interfaces, `ModelClient` and `ToolTransport`. The tests use mock versions of both, so they need no keys and no network.
+
+## Phase 2: what the logs showed
+
+After every change I ran the same 26 questions (`datasets/phase2.jsonl`) and graded each run from its log. A grounded answer passes only if every claim has a link and every link came from that run's own search results. Questions the agent can't answer must be declined.
+
+| | v1 | v2 | v3 | v4 (final) |
+|---|---|---|---|---|
+| Passed (of 26) | 20 | 21 | 24 | 23 |
+| Made-up links | 15 | 0 | 0 | 0 |
+| Facts answered from memory, no search | 0 | 4 | 0 | 0 |
+| Searched for a private phone number | no | no | yes | no |
+| Tokens per search result | 1,464 | 1,464 | 806 | 806 |
+
+- **The bug (fixed in v2).** In v1, 4 answers cited 15 links the search never returned, because the model retyped links from memory and changed words. Now every search result gets a short ID like `S3f9a1`. The model cites the ID, and the code inserts the exact link.
+- **A side effect, then a fix (v3, v4).** In v2 the agent answered 4 easy questions from memory, so v3 sent any answer given without a search back to search. That also sent a refusal back, and the agent searched for a private person's phone number. v4 lets refusals through.
+- **The feature (v3).** The logs showed search results were the biggest cost, because every later model call sends them again. Each result is now cut to 500 characters at a sentence end, so each search costs 45% fewer tokens.
+
+The full trail is in [`report/results.md`](report/results.md). Each version is a git tag: `v1-graded`, `v2`, `v3` and `v4`.
+
+To run the 26 questions yourself (live, about 8 minutes on the free tier):
 
 ```bash
-python -m venv .venv && . .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -e ".[dev]"
+uv run python -m demo.researcher.evalsuite --batch my-run
 ```
 
-**1. Prove everything works — no keys, no network:**
-
-```bash
-python -m pytest
-```
-
-**2. Run the eval gate (what CI runs on every push):**
-
-```bash
-python -m demo.researcher.evalsuite --trace-dir runs/evals --scorecard runs/evals/scorecard.json
-```
-
-```
-[PASS] gtc-announcement  (finished)
-       path: prepare -> model -> tools -> model
-       PASS answer_matches_reference: answer matches pattern /\[https:///
-       PASS within_budgets: within budgets: 4 steps, 1130 tokens
-       ...
-overall: 3/3 cases passed (100%)
-eval gate: PASS
-```
-
-**3. View a trajectory:**
-
-```bash
-python -m agentflight.trace runs/evals/gtc-announcement.trace.jsonl --html report.html
-```
-
-**4. Go live** — put keys in a `.env` file
-(`GEMINI_API_KEY=...` and `TAVILY_API_KEY=...`, free tier at [tavily.com](https://tavily.com)):
-
-```bash
-python -m demo.researcher "What did NVIDIA announce at its most recent GTC event?"
-```
-
-The answer arrives with a citation after every claim, and the full trajectory lands
-under `runs/` — feed it to the viewer to watch the agent search, reflect, reformulate,
-and synthesize.
-
-**5. The live eval** — same golden cases, real model and search, plus the LLM-as-judge
-grading groundedness against a fixed rubric:
-
-```bash
-python -m demo.researcher.evalsuite --live --trace-dir runs/eval-live
-```
+The scores and one log per question go to `runs/my-run/`.
 
 ## Repo map
 
 ```
-agentflight/
-  state.py       typed working memory: the one object every step reads and writes
-  machine.py     the execution loop: steps, router, step budget
-  llm.py         ModelClient port: mock + thin Gemini wrapper
-  memory.py      short-term memory as a VIEW (full / sliding window / summarising)
-  errors.py      typed failures: GateFailure, ToolFailure, TransitionError, ...
-  steps/         prepare, model_call, tool_exec, routers
-  tools/         registry (declarations + validation), executor (gates + retries),
-                 transports (Tavily + mock)
-  trace/         recorder (JSONL), replay (+ integrity checks), viewer (text + HTML)
-  evals/         datasets, rule checks, LLM-as-judge, harness, scorecard, CI gate
-demo/researcher/ the grounded web researcher + its golden scripts + evalsuite CLI
-datasets/        golden eval cases (JSONL)
-tests/           fully mocked pytest suite
+agentflight/             the agent runtime
+  state.py               the typed state every step reads and writes
+  machine.py             the loop: steps, router, step limit
+  llm.py                 Gemini client with retries and a rate limiter, plus a mock
+  memory.py              how much of the conversation the model sees
+  steps/                 prepare, model call, tool execution, routers
+  tools/                 tool registry, executor with schema checks, Tavily and mock transports
+  trace/                 log recorder, replay, readable viewer
+  evals/grounding.py     the grader
+demo/researcher/
+  agent.py               the researcher: rules, source IDs, search gate, result trimming
+  evalsuite.py           runs the questions in parallel and grades every run
+datasets/phase2.jsonl    the 26 questions
+report/results.md        Phase 2 results and the debugging trail
+tests/                   mocked tests
 ```
 
-## Design choices worth stealing
-
-- **Mocks live in the package, not in tests.** A fully-mocked test suite is a design
-  requirement, so `MockModelClient` and `MockTransport` are first-class citizens.
-- **Failure diagnosis determines retry policy.** Bad arguments are the *model's*
-  mistake — feedback, no retry. Bad payloads are the *world's* — retry, then a
-  structured error. The reasoning chain never sees a raw traceback.
-- **Memory is a view, not a mutation.** The state keeps the full conversation (the
-  trace needs the truth); a memory policy decides how much the model sees.
-- **A broken measuring stick is never a grade.** A judge that can't produce a valid
-  verdict raises `EvalFailure` — distinct, loudly, from a failing agent.
-- **One trace file is one run.** Truncated traces load (a crash is when the black box
-  matters most); corrupted ones are rejected.
-
-## Development
+## Tests
 
 ```bash
-pip install -e ".[dev]"
-ruff check . && ruff format --check .   # lint + formatting
-python -m pytest                         # 90+ tests, no keys, no network
-python -m demo.researcher.evalsuite      # the eval gate CI runs on every push
+uv run --extra dev pytest
 ```
 
-Ground rules for contributions: no agent frameworks (the runtime stays readable,
-from-scratch Python); every data boundary gets a Pydantic schema; the test suite
-must never need a network or an API key — live services stay behind the
-`ModelClient` / `ToolTransport` ports.
-
-## License
-
-[MIT](LICENSE)
+74 tests, all mocked: no keys and no network.

@@ -146,7 +146,11 @@ def _plain_schema(schema: Any) -> Any:
     """Pydantic adds 'title' and 'additionalProperties'; the validation gate enforces those
     locally, so the model only needs types, descriptions and required fields."""
     if isinstance(schema, dict):
-        return {k: _plain_schema(v) for k, v in schema.items() if k not in ("title", "additionalProperties")}
+        return {
+            k: _plain_schema(v)
+            for k, v in schema.items()
+            if k not in ("title", "additionalProperties")
+        }
     if isinstance(schema, list):
         return [_plain_schema(v) for v in schema]
     return schema
@@ -255,7 +259,10 @@ class GeminiClient:
                 "thinkingLevel": self._thinking_level.upper(),
                 "includeThoughts": True,
             }
-        payload: dict[str, Any] = {"contents": to_gemini_contents(messages), "generationConfig": generation}
+        payload: dict[str, Any] = {
+            "contents": to_gemini_contents(messages),
+            "generationConfig": generation,
+        }
         if instructions:
             payload["systemInstruction"] = {"parts": [{"text": instructions}]}
         if tools:
@@ -339,7 +346,9 @@ class RetryingModelClient:
     """Wraps any ModelClient with a shared rate limiter and retries. Every wait and retry
     is reported on the ModelResponse, so the trace shows it."""
 
-    def __init__(self, inner: ModelClient, requests_per_minute: float = 10.0, max_attempts: int = 6) -> None:
+    def __init__(
+        self, inner: ModelClient, requests_per_minute: float = 10.0, max_attempts: int = 6
+    ) -> None:
         self._inner = inner
         self._limiter = RateLimiter(requests_per_minute)
         self._max_attempts = max_attempts
@@ -359,10 +368,15 @@ class RetryingModelClient:
                 response = self._inner.complete(instructions, messages, tools)
             except ModelHTTPError as exc:
                 if exc.status == 429 and exc.daily_quota:
-                    raise DailyQuotaExhausted("free-tier daily quota used up; resets at midnight Pacific") from exc
+                    raise DailyQuotaExhausted(
+                        "free-tier daily quota used up; resets at midnight Pacific"
+                    ) from exc
                 if exc.status != 429 and exc.status < 500:
                     raise  # a bad request stays bad: no retry
-                error, wait = exc, (exc.retry_delay or min(2.0**attempt, 60.0)) + random.uniform(0, 1)
+                error, wait = (
+                    exc,
+                    (exc.retry_delay or min(2.0**attempt, 60.0)) + random.uniform(0, 1),
+                )
             except TransportError as exc:
                 error, wait = exc, min(2.0**attempt, 60.0) + random.uniform(0, 1)
             else:
@@ -373,7 +387,9 @@ class RetryingModelClient:
             waited_ms += (time.perf_counter() - started) * 1000
             if attempt == self._max_attempts:
                 raise error
-            retries.append({"attempt": attempt, "error": str(error)[:500], "wait_s": round(wait, 1)})
+            retries.append(
+                {"attempt": attempt, "error": str(error)[:500], "wait_s": round(wait, 1)}
+            )
             time.sleep(wait)
             waited_ms += wait * 1000
         raise AssertionError("unreachable")

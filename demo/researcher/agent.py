@@ -18,7 +18,7 @@ from agentflight.llm import ModelClient
 from agentflight.machine import StateMachine
 from agentflight.memory import FullHistory
 from agentflight.state import AgentState, ToolCall
-from agentflight.steps import ModelCallStep, PrepareStep, ToolExecStep, react_router
+from agentflight.steps import ModelCallStep, PrepareStep, ToolExecStep
 from agentflight.tools import Tool, ToolExecutor, ToolRegistry, ToolTransport
 
 INSTRUCTIONS = (

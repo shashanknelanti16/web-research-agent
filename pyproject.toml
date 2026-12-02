@@ -49,6 +49,8 @@ select = [
     "UP",  # pyupgrade (modern syntax)
     "B",   # bugbear (likely bugs)
 ]
+# ruff format already wraps code; what's left over 100 chars is long strings and regexes.
+ignore = ["E501"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

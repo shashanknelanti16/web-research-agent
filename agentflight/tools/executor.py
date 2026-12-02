@@ -30,7 +30,9 @@ class ToolExecutor:
         try:
             raw = self._transport.execute(call, args)
         except ToolFailure as exc:  # the call was wrong (e.g. bad SQL): feedback for the model
-            return ToolResult(call_id=call.id, name=call.name, output=f"ERROR: {exc.reason}", is_error=True)
+            return ToolResult(
+                call_id=call.id, name=call.name, output=f"ERROR: {exc.reason}", is_error=True
+            )
         except TransportError as exc:
             return ToolResult(
                 call_id=call.id,

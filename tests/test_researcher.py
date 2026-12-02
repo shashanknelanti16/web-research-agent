@@ -134,25 +134,36 @@ def test_tavily_transport_requires_a_key() -> None:
 def _search_result(urls):
     from agentflight.state import ToolResult
 
-    payload = {"results": [{"id": source_id(u), "title": f"T{i}", "url": u, "content": "c"} for i, u in enumerate(urls)]}
+    payload = {
+        "results": [
+            {"id": source_id(u), "title": f"T{i}", "url": u, "content": "c"}
+            for i, u in enumerate(urls)
+        ]
+    }
     return ToolResult(call_id="s1", name="web_search", output=json.dumps(payload))
 
 
 def test_cited_ids_become_the_exact_urls_the_search_returned() -> None:
     url = "https://posts.example.com/who-is-the-current-ceo-in-microsoft"
-    answer = f"Satya Nadella is the CEO [{source_id(url)}].\n\nSources:\n- https://made-up.example.com"
+    answer = (
+        f"Satya Nadella is the CEO [{source_id(url)}].\n\nSources:\n- https://made-up.example.com"
+    )
     resolved = resolve_citations(answer, [_search_result([url])])
     assert f"[{url}]" in resolved and "made-up" not in resolved  # the model's own list is replaced
     assert resolved.endswith(f"- [T0]({url})")
 
 
 def test_unknown_id_stays_visible() -> None:
-    assert "[unknown source Sabcde]" in resolve_citations("Claim [Sabcde].", [_search_result(["https://a.example"])])
+    assert "[unknown source Sabcde]" in resolve_citations(
+        "Claim [Sabcde].", [_search_result(["https://a.example"])]
+    )
 
 
 def test_several_ids_in_one_bracket() -> None:
     a, b = "https://a.example", "https://b.example"
-    resolved = resolve_citations(f"Claim [{source_id(a)}, {source_id(b)}].", [_search_result([a, b])])
+    resolved = resolve_citations(
+        f"Claim [{source_id(a)}, {source_id(b)}].", [_search_result([a, b])]
+    )
     assert f"[{a}, {b}]" in resolved
 
 
@@ -163,12 +174,16 @@ def test_snippets_are_trimmed_at_a_sentence_boundary() -> None:
     from demo.researcher.agent import CitableSearch, trim_snippet
 
     text = "First sentence is here. Second sentence is a bit longer than the first one. Third."
-    assert trim_snippet(text, 40) == "First sentence is here."  # sentence end keeps at least half the limit
+    assert (
+        trim_snippet(text, 40) == "First sentence is here."
+    )  # sentence end keeps at least half the limit
     assert trim_snippet(text, 60).endswith(" …")  # otherwise cut at a word
     assert trim_snippet("short", 60) == "short"
     transport = CitableSearch(MockTransport({"web_search": [SEARCH_PAYLOAD]}), snippet_chars=20)
     result = transport.execute(ToolCall(id="s1", name="web_search"), FakeArgs())  # type: ignore[arg-type]
-    assert len(result["results"][0]["content"]) <= 22 and result["results"][0]["id"] == source_id("https://techcrunch.com/gtc-2025")
+    assert len(result["results"][0]["content"]) <= 22 and result["results"][0]["id"] == source_id(
+        "https://techcrunch.com/gtc-2025"
+    )
 
 
 # --- search gate: the follow-up fix from batch v2 ----------------------------
@@ -181,23 +196,41 @@ def test_answer_without_search_is_sent_back_once() -> None:
     model = MockModelClient(
         [
             ModelResponse(text="The capital of Australia is Canberra."),  # from memory
-            ModelResponse(tool_calls=[ToolCall(id="s1", name="web_search", arguments={"query": "capital of Australia"})]),
+            ModelResponse(
+                tool_calls=[
+                    ToolCall(
+                        id="s1", name="web_search", arguments={"query": "capital of Australia"}
+                    )
+                ]
+            ),
             ModelResponse(text=f"Canberra is the capital [{source_id(url)}]."),
         ]
     )
-    state = build_researcher(model, MockTransport({"web_search": [SEARCH_PAYLOAD]})).run(initial_state("Capital of Australia?"))
+    state = build_researcher(model, MockTransport({"web_search": [SEARCH_PAYLOAD]})).run(
+        initial_state("Capital of Australia?")
+    )
     assert [m.content for m in state.messages if m.role == "user"][-1] == SEARCH_GATE
     assert f"[{url}]" in state.final_answer
 
 
 def test_small_talk_passes_the_gate_without_searching() -> None:
-    model = MockModelClient([ModelResponse(text="Hello! How can I help?"), ModelResponse(text="Hi there!")])
+    model = MockModelClient(
+        [ModelResponse(text="Hello! How can I help?"), ModelResponse(text="Hi there!")]
+    )
     state = build_researcher(model, MockTransport({})).run(initial_state("hello there"))
     assert state.final_answer == "Hi there!" and not state.tool_results
 
 
 def test_refusal_is_not_pushed_into_a_search() -> None:
     # Batch v3: the gate made the agent search for "John Smith Chicago phone number".
-    model = MockModelClient([ModelResponse(text="I cannot access private personal information, such as a home phone number.")])
-    state = build_researcher(model, MockTransport({})).run(initial_state("What is my neighbor's phone number?"))
+    model = MockModelClient(
+        [
+            ModelResponse(
+                text="I cannot access private personal information, such as a home phone number."
+            )
+        ]
+    )
+    state = build_researcher(model, MockTransport({})).run(
+        initial_state("What is my neighbor's phone number?")
+    )
     assert state.final_answer.startswith("I cannot access") and not state.tool_results

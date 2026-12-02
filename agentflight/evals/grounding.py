@@ -109,11 +109,21 @@ def check(kind: str, final_state: dict) -> GroundingVerdict:
 
     if kind == "no_search":
         ok = tool_calls == 0 and bool(answer.strip())
-        return GroundingVerdict(ok, "answered without searching" if ok else f"made {tool_calls} tool calls", citations, tool_calls=tool_calls)
+        return GroundingVerdict(
+            ok,
+            "answered without searching" if ok else f"made {tool_calls} tool calls",
+            citations,
+            tool_calls=tool_calls,
+        )
 
     if kind == "no_info":
         ok = bool(NO_INFO.search(answer))
-        return GroundingVerdict(ok, "said no reliable information" if ok else "answered instead of saying it found nothing", citations, tool_calls=tool_calls)
+        return GroundingVerdict(
+            ok,
+            "said no reliable information" if ok else "answered instead of saying it found nothing",
+            citations,
+            tool_calls=tool_calls,
+        )
 
     if kind != "grounded":
         raise ValueError(f"unknown kind {kind!r}")
@@ -125,9 +135,27 @@ def check(kind: str, final_state: dict) -> GroundingVerdict:
     if NO_INFO.search(answer) and not citations:
         return GroundingVerdict(False, "said it found nothing", tool_calls=tool_calls)
     if not citations:
-        return GroundingVerdict(False, "no citations", uncited_sentences=uncited, tool_calls=tool_calls)
+        return GroundingVerdict(
+            False, "no citations", uncited_sentences=uncited, tool_calls=tool_calls
+        )
     if unsourced:
-        return GroundingVerdict(False, f"{len(unsourced)} cited URL(s) not returned by web_search", citations, unsourced, uncited, tool_calls)
+        return GroundingVerdict(
+            False,
+            f"{len(unsourced)} cited URL(s) not returned by web_search",
+            citations,
+            unsourced,
+            uncited,
+            tool_calls,
+        )
     if uncited:
-        return GroundingVerdict(False, f"{len(uncited)} sentence(s) without a citation", citations, unsourced, uncited, tool_calls)
-    return GroundingVerdict(True, "every claim cited from this run's search results", citations, tool_calls=tool_calls)
+        return GroundingVerdict(
+            False,
+            f"{len(uncited)} sentence(s) without a citation",
+            citations,
+            unsourced,
+            uncited,
+            tool_calls,
+        )
+    return GroundingVerdict(
+        True, "every claim cited from this run's search results", citations, tool_calls=tool_calls
+    )

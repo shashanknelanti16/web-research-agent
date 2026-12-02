@@ -9,7 +9,11 @@ from pathlib import Path
 
 
 def _clip(text: str, limit: int = 1500) -> str:
-    return text if len(text) <= limit else text[:limit] + f"\n... [{len(text) - limit} more characters in the trace]"
+    return (
+        text
+        if len(text) <= limit
+        else text[:limit] + f"\n... [{len(text) - limit} more characters in the trace]"
+    )
 
 
 def _pretty(output: str) -> str:
@@ -20,7 +24,11 @@ def _pretty(output: str) -> str:
 
 
 def render_markdown(trace_path: Path | str) -> str:
-    events = [json.loads(line) for line in Path(trace_path).read_text(encoding="utf-8").splitlines() if line.strip()]
+    events = [
+        json.loads(line)
+        for line in Path(trace_path).read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
     if not events:
         return "(empty trace)"
     start = events[0]
@@ -42,17 +50,38 @@ def render_markdown(trace_path: Path | str) -> str:
                         f"{call.get('waited_ms', 0) / 1000:.1f} s waiting; stop `{call.get('stop_reason')}`"
                     )
                     for retry in call.get("retries", []):
-                        lines.append(f"- Retry {retry['attempt']} after: {retry['error'][:200]} (waited {retry['wait_s']} s)")
+                        lines.append(
+                            f"- Retry {retry['attempt']} after: {retry['error'][:200]} (waited {retry['wait_s']} s)"
+                        )
                     for summary in call.get("reasoning", []):
-                        lines += ["", "Reasoning summary:", "", *[f"> {s}" for s in summary.splitlines()]]
+                        lines += [
+                            "",
+                            "Reasoning summary:",
+                            "",
+                            *[f"> {s}" for s in summary.splitlines()],
+                        ]
                 if msg.get("content"):
                     lines += ["", "Text:", "", *[f"> {s}" for s in msg["content"].splitlines()]]
                 for tc in msg.get("tool_calls", []):
-                    lines += ["", f"Requests `{tc['name']}` with:", "", "```json", json.dumps(tc["arguments"], indent=2, ensure_ascii=False), "```"]
+                    lines += [
+                        "",
+                        f"Requests `{tc['name']}` with:",
+                        "",
+                        "```json",
+                        json.dumps(tc["arguments"], indent=2, ensure_ascii=False),
+                        "```",
+                    ]
             elif step == "tools":
                 for result in state["tool_results"][len(prev.get("tool_results", [])) :]:
                     status = "ERROR" if result.get("is_error") else "ok"
-                    lines += [f"Tool `{result['name']}` ({status}) returned:", "", "```json", _clip(_pretty(result["output"])), "```", ""]
+                    lines += [
+                        f"Tool `{result['name']}` ({status}) returned:",
+                        "",
+                        "```json",
+                        _clip(_pretty(result["output"])),
+                        "```",
+                        "",
+                    ]
             else:
                 lines.append("Conversation prepared from the instructions and the question.")
             lines.append("")
@@ -70,5 +99,9 @@ def render_markdown(trace_path: Path | str) -> str:
                 f"{prev.get('thinking_tokens', 0):,} thinking",
             ]
         elif kind == "run_failed":
-            lines += ["## Run failed", "", f"`{event.get('error_type')}`: {event.get('error_message')}"]
+            lines += [
+                "## Run failed",
+                "",
+                f"`{event.get('error_type')}`: {event.get('error_message')}",
+            ]
     return "\n".join(lines) + "\n"

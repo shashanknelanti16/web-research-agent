@@ -148,14 +148,40 @@ def resolve_citations(answer: str, tool_results: list) -> str:
     return body
 
 
+SEARCH_GATE = (
+    "You answered without searching. If your answer states any fact, search with web_search and "
+    "cite the result ids. If the message was only small talk (a greeting or thanks), reply again "
+    "in one short sentence."
+)
+
+
 class CitingModelCallStep(ModelCallStep):
-    """The model step, plus citation resolution on the final answer."""
+    """The model step, plus two checks on a final answer:
+    - search gate: an answer given without any search goes back once (batch v2 had four
+      factual answers written from memory with nothing to cite);
+    - citation resolution: cited ids become the exact URLs the search returned."""
 
     def run(self, state: AgentState) -> AgentState:
         state = super().run(state)
-        if state.final_answer:
-            state.final_answer = resolve_citations(state.final_answer, state.tool_results)
+        if not state.final_answer:
+            return state
+        searched = any(r.name == "web_search" for r in state.tool_results)
+        gated = any(m.role == "user" and m.content == SEARCH_GATE for m in state.messages)
+        if not searched and not gated:
+            state.final_answer = None
+            state.add_message("user", SEARCH_GATE)
+            return state
+        state.final_answer = resolve_citations(state.final_answer, state.tool_results)
         return state
+
+
+def researcher_router(state: AgentState, current: str) -> str | None:
+    """The ReAct router, plus one more model turn after the search gate."""
+    if state.pending_tool_calls:
+        return "tools"
+    if state.is_done:
+        return None
+    return "model"
 
 
 def build_researcher(
@@ -171,7 +197,7 @@ def build_researcher(
             CitingModelCallStep(model_client, tools=registry.specs(), memory=FullHistory()),
             ToolExecStep(ToolExecutor(registry, CitableSearch(search_transport, snippet_chars))),
         ],
-        router=react_router,
+        router=researcher_router,
         start="prepare",
         max_steps=max_steps,
     )

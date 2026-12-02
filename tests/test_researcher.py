@@ -169,3 +169,28 @@ def test_snippets_are_trimmed_at_a_sentence_boundary() -> None:
     transport = CitableSearch(MockTransport({"web_search": [SEARCH_PAYLOAD]}), snippet_chars=20)
     result = transport.execute(ToolCall(id="s1", name="web_search"), FakeArgs())  # type: ignore[arg-type]
     assert len(result["results"][0]["content"]) <= 22 and result["results"][0]["id"] == source_id("https://techcrunch.com/gtc-2025")
+
+
+# --- search gate: the follow-up fix from batch v2 ----------------------------
+
+
+def test_answer_without_search_is_sent_back_once() -> None:
+    from demo.researcher.agent import SEARCH_GATE
+
+    url = "https://techcrunch.com/gtc-2025"
+    model = MockModelClient(
+        [
+            ModelResponse(text="The capital of Australia is Canberra."),  # from memory
+            ModelResponse(tool_calls=[ToolCall(id="s1", name="web_search", arguments={"query": "capital of Australia"})]),
+            ModelResponse(text=f"Canberra is the capital [{source_id(url)}]."),
+        ]
+    )
+    state = build_researcher(model, MockTransport({"web_search": [SEARCH_PAYLOAD]})).run(initial_state("Capital of Australia?"))
+    assert [m.content for m in state.messages if m.role == "user"][-1] == SEARCH_GATE
+    assert f"[{url}]" in state.final_answer
+
+
+def test_small_talk_passes_the_gate_without_searching() -> None:
+    model = MockModelClient([ModelResponse(text="Hello! How can I help?"), ModelResponse(text="Hi there!")])
+    state = build_researcher(model, MockTransport({})).run(initial_state("hello there"))
+    assert state.final_answer == "Hi there!" and not state.tool_results

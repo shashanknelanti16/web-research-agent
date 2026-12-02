@@ -23,7 +23,7 @@ MD_LINK = re.compile(r"\[[^\[\]]*\]\((https?://[^)\s]+)\)")
 URL = re.compile(r"https?://[^\s,\]\)]+")
 NO_INFO = re.compile(
     r"could ?n[o']t find|unable to find|no reliable information|not able to find|cannot (?:find|determine|provide)|"
-    r"can't (?:find|determine|provide)|don't have (?:access|information)|do not have (?:access|information)|"
+    r"can't (?:find|determine|provide|access)|cannot access|don't have (?:access|information)|do not have (?:access|information)|"
     r"(?:is|remains) (?:currently )?unknown|not (?:yet )?(?:known|taken place)|please specify|which (?:match|game|one)",
     re.IGNORECASE,
 )
